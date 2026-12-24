@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hanen</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050508;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e5e7eb;
+    }
+    canvas#stars {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+    .stage {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      user-select: none;
+    }
+    pre#ascii {
+      font-size: clamp(7px, 1.55vw, 13px);
+      line-height: 1.05;
+      letter-spacing: 0.04em;
+      white-space: pre;
+      text-shadow: 0 0 12px rgba(244, 63, 94, 0.25);
+    }
+    .caption {
+      margin-top: 14px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: clamp(24px, 5vw, 44px);
+      color: #ff4d6d;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.9s ease, transform 0.9s ease;
+      text-shadow: 0 0 18px rgba(255, 77, 109, 0.65);
+    }
+    .caption.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stars"></canvas>
+  <div class="stage">
+    <pre id="ascii"></pre>
+    <div id="caption" class="caption">Hanen</div>
+    <div id="hint" class="hint">Hanen • Tap to replay</div>
+  </div>
+
+  <script>
+    const starsCanvas = document.getElementById("stars");
+    const sctx = starsCanvas.getContext("2d");
+    const asciiEl = document.getElementById("ascii");
+    const captionEl = document.getElementById("caption");
+    const hintEl = document.getElementById("hint");
+
+    const ROWS = 38;
+    const COLS = 74;
+    const WORD = "Hanen";
+    const MESSAGE = "Hanen • Hanen • Hanen • ";
+
+    function wordAt(index) {
+      return WORD[((index % WORD.length) + WORD.length) % WORD.length];
+    }
+
+    let stars = [];
+    function resizeStars() {
+      starsCanvas.width = window.innerWidth;
+      starsCanvas.height = window.innerHeight;
+      stars = Array.from({ length: 140 }, () => ({
+        x: Math.random() * starsCanvas.width,
+        y: Math.random() * starsCanvas.height,
+        r: Math.random() * 1.4 + 0.3,
+        a: Math.random(),
+        s: Math.random() * 0.015 + 0.004
+      }));
+    }
+    resizeStars();
+    window.addEventListener("resize", resizeStars);
+
+    function drawStars() {
+      sctx.clearRect(0, 0, starsCanvas.width, starsCanvas.height);
+      for (const st of stars) {
+        st.a += st.s;
+        const alpha = 0.25 + 0.75 * Math.abs(Math.sin(st.a));
+        sctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
+        sctx.beginPath();
+        sctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        sctx.fill();
+      }
+      requestAnimationFrame(drawStars);
+    }
+    drawStars();
+
+    function renderEnvelope(progress, dissolve) {
+      const lines = [];
+      const top = 6;
+      const bottom = 31;
+      const left = 11;
+      const right = 62;
+      const cx = (left + right) / 2;
+      const flapOpen = Math.max(0, Math.min(1, (progress - 0.15) / 0.65));
+
+      for (let r = 0; r < ROWS; r++) {
+        let html = "";
+        for (let c = 0; c < COLS; c++) {
+          const inBody = r >= top && r <= bottom && c >= left && c <= right;
+          const isBorder = inBody && (r === top || r === bottom || c === left || c === right);
+          const diag1 = Math.abs((r - top) - (c - left) * 0.55) < 0.75 && r <= bottom && c <= cx;
+          const diag2 = Math.abs((r - top) - (right - c) * 0.55) < 0.75 && r <= bottom && c >= cx;
+
+          const flapHeight = (right - left) * 0.42;
+          const distFromCenter = Math.abs(c - cx) / ((right - left) / 2);
+          const flapY = top + (1 - flapOpen) * flapHeight * (1 - distFromCenter) - flapOpen * flapHeight * (1 - distFromCenter);
+          const onFlap = flapOpen > 0.05 && Math.abs(r - flapY) < 0.9 && c >= left && c <= right;
+
+          const noise = Math.sin(r * 1.7 + c * 0.9 + progress * 8) * 0.5 + 0.5;
+          if (dissolve > 0 && noise < dissolve * 0.85) {
+            html += " ";
+            continue;
+          }
+
+          if (isBorder || diag1 || diag2 || onFlap) {
+            const ch = wordAt(r * COLS + c);
+            const glow = Math.max(0, 1 - Math.hypot(c - cx, r - (top + 8)) / 22);
+            const color = glow > 0.45 ? "#f5d0fe" : "#c084fc";
+            html += `<span style="color:${color}">${ch}</span>`;
+          } else if (inBody && r > top + 2 && r < bottom - 1 && Math.abs(c - cx) < 12 && progress > 0.25) {
+            const ch = wordAt(r * 13 + c);
+            html += `<span style="color:rgba(216,180,254,0.35)">${ch}</span>`;
+          } else {
+            html += " ";
+          }
+        }
+        lines.push(html);
+      }
+      return lines.join("\n");
+    }
+
+    function renderRose(bloom) {
+      const lines = [];
+      const cx = COLS / 2;
+      const headY = 14;
+      const rx = 13;
+      const ry = 10;
+
+      for (let r = 0; r < ROWS; r++) {
+        let html = "";
+        for (let c = 0; c < COLS; c++) {
+          const dx = (c - cx) / rx;
+          const dy = (r - headY) / ry;
+          const dist = Math.hypot(dx, dy);
+          const angle = Math.atan2(dy, dx);
+          const petal = 0.72 + 0.28 * Math.cos(angle * 5 + bloom * 2);
+
+          const isStem = c === Math.round(cx) && r > headY + 6 && r < 34 && (r - headY) / 20 <= bloom;
+          const isLeafL = bloom > 0.45 && r >= 24 && r <= 28 && c < cx && c >= cx - 7 && Math.abs((r - 24) + (c - (cx - 7)) * 0.4) < 1.3;
+          const isLeafR = bloom > 0.6 && r >= 22 && r <= 26 && c > cx && c <= cx + 7 && Math.abs((r - 22) - (c - cx) * 0.4) < 1.3;
+
+          if (dist <= petal * bloom) {
+            const ch = wordAt(r * COLS + c);
+            const shade = dist < 0.35 ? "#fda4af" : dist < 0.72 ? "#fb7185" : "#e11d48";
+            html += `<span style="color:${shade}">${ch}</span>`;
+          } else if (isStem) {
+            const ch = wordAt(r);
+            html += `<span style="color:#4ade80">${ch}</span>`;
+          } else if (isLeafL || isLeafR) {
+            const ch = wordAt(r + c);
+            html += `<span style="color:#22c55e">${ch}</span>`;
+          } else {
+            html += " ";
+          }
+        }
+        lines.push(html);
+      }
+      return lines.join("\n");
+    }
+
+    let startTime = performance.now();
+    let rafId = null;
+
+    function animate(now) {
+      const t = (now - startTime) / 1000;
+      if (t < 3.6) {
+        captionEl.classList.remove("show");
+        asciiEl.innerHTML = renderEnvelope(Math.min(1, t / 3.2), 0);
+      } else if (t < 4.8) {
+        const d = (t - 3.6) / 1.2;
+        asciiEl.innerHTML = renderEnvelope(1, d);
+      } else {
+        const bloom = Math.min(1, (t - 4.8) / 2.2);
+        asciiEl.innerHTML = renderRose(bloom);
+        if (bloom > 0.65) captionEl.classList.add("show");
+      }
+      rafId = requestAnimationFrame(animate);
+    }
+
+    function restart() {
+      cancelAnimationFrame(rafId);
+      startTime = performance.now();
+      rafId = requestAnimationFrame(animate);
+    }
+
+    document.body.addEventListener("click", restart);
+    rafId = requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
